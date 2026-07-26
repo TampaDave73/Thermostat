@@ -124,18 +124,49 @@ energy = runtime_minutes(stage) x nameplate_rating(stage)
 
 So the pipeline is runtime intervals first, then a per-stage rating table you supply:
 
+For a cooling-only system the rating table is short:
+
 | Stage | Typical unit |
 |---|---|
-| Gas furnace stage 1/2 | BTU/hr input x efficiency |
-| AC / heat pump stage 1/2 | kW |
-| Aux / emergency heat | kW (resistive strips — usually the dominant cost) |
-| Blower fan | kW (often ~0.3–0.5 kW, non-trivial over long runs) |
+| Compressor (`ac`) | kW — nameplate RLA x volts, or tonnage x ~1.2 kW/ton as a rough start |
+| Compressor stage 2 (`cool_x2`) | kW, if the unit is two-stage |
+| Blower fan (`fan`) | kW (often ~0.3–0.5 kW; non-trivial since it runs with every cycle) |
 
-Label these as **estimates** in the UI. Runtime is measured; cost is inferred. Heat-pump
-draw in particular varies with outdoor temperature, so a fixed kW figure will drift.
-For real numbers you would need a separate CT clamp or metering device.
+Label these as **estimates** in the UI. Runtime is measured; cost is inferred. Compressor
+draw rises with outdoor temperature, so a single fixed kW figure will read low on the
+hottest afternoons — exactly when consumption peaks. For real numbers you would need a
+separate CT clamp or metering device.
 
-## Collector design
+## Cooling-only profile (Florida)
+
+On an AC-only system most of the schema is dead weight. Narrowing it early keeps the
+database and the UI clean.
+
+**Track:** `ac`, `cool_x2`, `cool_x3`, `fan`, `fan_cooling`, and — if wired —
+`dehumidifier` / `auto_dehum`.
+
+**Ignore:** `heater`, `heat_x2`, `heat_x3`, `aux_heat`, `emer_heat`, `alt_heat`,
+`humidifier`. Expect `capabilities.can_heat: false`, `mode` to be only `cool` or `off`,
+`schedule_mode: "COOL"`, and `target_temperature_low` / `eco_temperatures.low` to be
+irrelevant. Assert on `capabilities` at startup rather than assuming — it is the
+authoritative answer for what is actually wired.
+
+**Humidity is a first-class metric here, not a footnote.** In a humid climate a large
+share of the cooling load is latent (removing water) rather than sensible (lowering
+temperature), and the thermostat only targets temperature. That produces the
+characteristic failure mode: the house hits 75 °F and the compressor stops, but the air
+is still clammy at 60%+ RH. Log `humidity` at the same fidelity as temperature and chart
+the two together — the relationship between them is the most useful thing this dataset
+can show in Florida.
+
+This also inverts the usual short-cycling advice. Long, steady runs dehumidify well;
+frequent short cycles cool the air without pulling much water out, because the coil never
+stays cold long enough to condense. So short-cycling here is a comfort problem, not just
+a wear problem, and an oversized unit is the common cause.
+
+Use **cooling** degree days (base ~65 °F) for normalization, and expect the seasonal
+shape to be the opposite of the northern case: a long high-runtime summer plateau with
+mild shoulder seasons, rather than a winter peak.
 
 Event-driven with a polling floor:
 
@@ -182,26 +213,32 @@ custom SSE client.
 
 **Runtime and efficiency:**
 
-- Daily/weekly runtime totals per stage, split heat vs. cool vs. fan.
+- Daily/weekly runtime totals, split compressor vs. fan-only.
+- Duty cycle by hour — what fraction of each hour the compressor ran. Approaching 100%
+  through the afternoon means the unit is at capacity and cannot hold setpoint.
 - Cycle analysis: count, average duration, short-cycling detection (many runs under
-  ~10 min suggests oversized equipment or a bad differential).
-- Degree-day normalization — runtime per heating degree day makes months comparable and
-  turns "we used more heat in January" into "efficiency changed" or "it was colder."
+  ~10 min suggests oversized equipment or a bad differential, and dehumidifies poorly).
+- Cooling degree day normalization — runtime per CDD makes months comparable and turns
+  "the August bill was higher" into either "it was hotter" or "efficiency dropped."
 - Recovery rate: °C gained per hour of runtime, trended. A slow decline is the earliest
   quantitative sign of a failing system or lost insulation.
 - Predicted vs. actual `time_to_target` accuracy.
 
 **Energy and cost** (clearly labeled as modeled):
 
-- kWh/therms per day with a rate table for cost.
-- Aux/emergency heat as its own prominent metric — it is the expensive failure mode and
-  the one worth alerting on.
-- Cost per degree of comfort; month-over-month comparison.
+- kWh per day with a rate table for cost, and a time-of-use split if your utility has one.
+- Cost per degree of cooling delivered; month-over-month comparison.
+- Setback payback — what raising the daytime setpoint 1 °F actually saved, measured
+  against logged runtime rather than guessed.
 
 **Comfort and health:**
 
 - Temperature deviation from setpoint — how long out of band, worst offender by room.
-- Humidity trends against comfort range.
+  In summer, sustained overshoot means the unit is losing ground, not misconfigured.
+- Humidity vs. temperature on one chart, with a shaded comfort box (roughly 72–78 °F and
+  under 55% RH). Time spent outside that box is the real comfort score.
+- Humidity at the end of each cooling cycle — rising over weeks suggests a dirty coil,
+  low charge, or oversizing.
 - `current_temperature` vs. `backplate_temperature` divergence as a sensor-drift check.
 - Offline/`last_seen` monitoring with alerting.
 
