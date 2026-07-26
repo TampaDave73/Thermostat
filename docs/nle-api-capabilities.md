@@ -16,6 +16,47 @@ The Control API is a **live-state** interface, not an archive. There is no histo
 time-series, or energy endpoint. Every charting feature depends on a collector you run
 continuously and a database you own.
 
+## Prerequisite: the Control API is a self-hosted feature
+
+The Control API described here belongs to the **self-hosted** NLE server. The
+cloud/hosted service has no documented public API:
+
+- `choose-your-path` lists "full customization / custom integrations" only under
+  self-hosted. API access is not listed as a hosted feature.
+- Issue #158 (Jan 2026) asks for a cloud API base URL. Every guessed host
+  (`nolongerevil.com/api`, `app.nolongerevil.com/api`, `api.nolongerevil.com`) returns a
+  DNS error or 404, the API docs page in the NLE UI returns HTTP 500, and no maintainer
+  answer had been posted.
+
+So a device on the cloud service cannot be logged. It has to be pointed at a server you
+run. That server does **not** have to be a real server — a Raspberry Pi, a NAS, an old
+laptop, or a VPS all qualify. Deployment options are Docker (standalone/compose/NAS),
+the Home Assistant add-on, or plain Python 3.11+. The only hard requirement is that it
+runs 24/7, because nothing else records history.
+
+## Migrating cloud → self-hosted without reflashing
+
+Reflashing is **not** required. The thermostat exposes its own small HTTP API on
+**port 8080**, and the backend it talks to is just a settings field (`cloudregisterurl`).
+Two Control API calls handle the move:
+
+| Call | Effect |
+|---|---|
+| `POST /api/scan-network` | Probes all 254 hosts of the server's `/24` on port 8080 via `GET /cgi-bin/api/settings`. Returns each device's IP, name, current `cloudregisterurl`, and a `configured` flag. |
+| `POST /api/configure-nest` | Body `{"ip": "...", "api_key": "..."}` (api_key only if the device returns 401). Rewrites `cloudregisterurl` to this server via `POST http://{ip}:8080/cgi-bin/api/settings`. |
+
+The device picks up the change on its next boot or reconnect. Because this is only a
+settings write, it is reversible — pointing back at the hosted service is the same
+operation with a different URL.
+
+Note the tradeoff: `cloudregisterurl` is a single value, so the thermostat talks to the
+cloud service *or* to your server, never both. Moving it means giving up the hosted
+dashboard, automatic updates, and zero-config remote access in exchange for the API and
+your own data.
+
+If the device is unreachable on port 8080, check that first — issue #112 is exactly this
+symptom, and without it neither call above can work.
+
 ## The two endpoints that matter
 
 Base URL is `http://<server>:8082`. No authentication by default — it assumes a trusted LAN.
