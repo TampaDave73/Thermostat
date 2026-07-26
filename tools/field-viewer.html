@@ -362,6 +362,26 @@
     font-size: 0.82rem;
   }
 
+  .demo-banner {
+    display: flex;
+    gap: 0.7rem;
+    align-items: baseline;
+    padding: 0.7rem 1rem;
+    border: 1px dashed var(--warn);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--warn) 9%, transparent);
+    color: var(--ink);
+    font-size: 0.85rem;
+  }
+  .demo-banner strong {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--warn);
+    white-space: nowrap;
+  }
+
   footer {
     color: var(--muted);
     font-size: 0.8rem;
@@ -490,6 +510,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var input = $("input"), out = $("out"), err = $("err");
+  var isDemo = false;
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -679,18 +700,30 @@
         out = saved;
         out.appendChild(holder);
       });
+      if (isDemo) {
+        var banner = document.createElement("div");
+        banner.className = "demo-banner";
+        banner.innerHTML = "<strong>Example data</strong><span>Invented values for a " +
+          "cooling-only system, not a real thermostat. The absent fields below reflect the " +
+          "documented response shape, not a measurement — run the probe against your own " +
+          "device before drawing conclusions.</span>";
+        out.insertBefore(banner, out.firstChild);
+      }
     } catch (e) {
       err.textContent = e.message;
       out.innerHTML = "";
     }
   }
 
-  $("run").addEventListener("click", run);
+  $("run").addEventListener("click", function () { isDemo = false; run(); });
   $("demo").addEventListener("click", function () {
+    isDemo = true;
     input.value = JSON.stringify(EXAMPLE, null, 2);
     run();
   });
+  input.addEventListener("input", function () { isDemo = false; });
   $("clear").addEventListener("click", function () {
+    isDemo = false;
     input.value = "";
     out.innerHTML = "";
     err.textContent = "";
