@@ -16,23 +16,70 @@ The Control API is a **live-state** interface, not an archive. There is no histo
 time-series, or energy endpoint. Every charting feature depends on a collector you run
 continuously and a database you own.
 
-## Prerequisite: the Control API is a self-hosted feature
+## Three separate APIs
 
-The Control API described here belongs to the **self-hosted** NLE server. The
-cloud/hosted service has no documented public API:
+Per `api-reference/introduction`, NLE exposes three APIs. Which one you use is decided by
+where your thermostat is registered:
 
-- `choose-your-path` lists "full customization / custom integrations" only under
-  self-hosted. API access is not listed as a hosted feature.
-- Issue #158 (Jan 2026) asks for a cloud API base URL. Every guessed host
-  (`nolongerevil.com/api`, `app.nolongerevil.com/api`, `api.nolongerevil.com`) returns a
-  DNS error or 404, the API docs page in the NLE UI returns HTTP 500, and no maintainer
-  answer had been posted.
+| API | Base URL | Auth | Availability |
+|---|---|---|---|
+| Hosted Service API (v1) | `https://nolongerevil.com/api/v1` | `Authorization: Bearer nle_...` | Cloud only |
+| Self-Hosted Control API | `http://your-server:8082` | None by default | Self-hosted only |
+| Device Protocol API | `http://your-server:8000` | Basic Auth, password **not validated** | Self-hosted; used by firmware |
 
-So a device on the cloud service cannot be logged. It has to be pointed at a server you
-run. That server does **not** have to be a real server — a Raspberry Pi, a NAS, an old
-laptop, or a VPS all qualify. Deployment options are Docker (standalone/compose/NAS),
-the Home Assistant add-on, or plain Python 3.11+. The only hard requirement is that it
-runs 24/7, because nothing else records history.
+**The cloud service does have a REST API.** Issue #158 concluded otherwise, but it was
+guessing hostnames (`/api`, `api.nolongerevil.com`) rather than `/api/v1/...`, and the
+in-UI docs page was returning HTTP 500 at the time. Documented v1 routes: `devices`,
+`get-status`, `set-temperature`, `set-temperature-range`, `set-mode`, `set-away`,
+`set-fan`, `set-lock`, `schedule`, `delete-device`.
+
+The docs do not describe how to obtain an `nle_` key — check the hosted dashboard's
+settings, or ask the project.
+
+### Cloud v1 vs self-hosted: what logging loses on cloud
+
+`GET https://nolongerevil.com/api/v1/thermostat/{deviceId}/status` returns the raw Nest
+object model rather than the flattened self-hosted shape:
+
+```json
+{
+  "device": {"id": "dev_abc123xyz", "serial": "02AA01AB01234567", "name": "Living Room"},
+  "state": {
+    "shared.02AA01AB01234567": {"value": {
+      "current_temperature": 20.2, "target_temperature": 21.5,
+      "target_temperature_type": "heat",
+      "hvac_heater_state": true, "hvac_ac_state": false,
+      "fan_mode": "auto", "can_cool": true, "can_heat": true
+    }},
+    "device.02AA01AB01234567": {"value": {
+      "temperature_scale": "C", "fan_timer_timeout": 0,
+      "compressor_lockout_enabled": true, "eco_mode_enabled": false
+    }},
+    "structure.<uuid>": {"value": {"away": false, "time_zone": "America/Chicago"}}
+  }
+}
+```
+
+Three real losses for a logging dashboard:
+
+1. **No SSE.** There is no cloud equivalent of `/api/events`, so you must poll. Runtime
+   edges get rounded to the poll interval, and short cycles can be missed entirely.
+2. **No stage detail.** You get `hvac_ac_state` and `hvac_heater_state` — booleans only.
+   The self-hosted `hvac` object's `cool_x2`, `aux_heat`, `fan_cooling` are absent.
+3. **Humidity is not in the documented example.** It may exist undocumented, but confirm
+   before designing around it — in a humid climate that field is half the value.
+
+Also unknown: rate limits. Poll conservatively (1–5 min) and honor any 429.
+
+Both `object_revision` and `object_timestamp` are present, which is useful — the
+timestamp is authoritative for when the state actually changed, better than your poll
+time.
+
+### Self-hosted server requirements
+
+Not a real server: a Raspberry Pi, NAS, old laptop, or VPS all qualify. Deployment is
+Docker (standalone/compose/NAS), the Home Assistant add-on, or plain Python 3.11+. The
+only hard requirement is 24/7 uptime, because nothing else records history.
 
 ## Migrating cloud → self-hosted without reflashing
 
@@ -56,6 +103,33 @@ your own data.
 
 If the device is unreachable on port 8080, check that first — issue #112 is exactly this
 symptom, and without it neither call above can work.
+
+## Remote access when self-hosted
+
+Self-hosting removes the hosted dashboard's works-from-anywhere access, but it does not
+remove remote control — it just makes you choose how to provide it.
+
+Start from the security facts, because they rule out the naive option:
+
+- Control API (8082) has **no authentication at all** by default.
+- Device Protocol (8000) uses Basic Auth but "does **not** validate passwords" when
+  self-hosted.
+
+So port-forwarding 8082 to the internet hands full control of the HVAC to anyone who
+scans for it. The docs are explicit that a public deployment must sit behind a reverse
+proxy (nginx, Caddy, Traefik) that supplies the authentication the app lacks.
+
+Ranked options:
+
+| Approach | Effort | Notes |
+|---|---|---|
+| **VPN (Tailscale / WireGuard)** | Low | Phone joins the home network; 8082 stays unexposed. Nothing is published to the internet, so the missing auth stops mattering. Best default. |
+| **Home Assistant + Nabu Casa** | Low, paid | Turnkey remote access plus a real mobile app, and HA records history natively. |
+| **Reverse proxy + TLS + auth** | Medium | Genuinely public. Every mistake is exploitable; you own patching. |
+| **NLE server on a VPS** | Medium | Thermostat then talks to the VPS over the internet on port 8000 — the port whose auth does not validate passwords. Not recommended. |
+
+The VPN route is worth emphasizing because it is strictly more private than the hosted
+service: state never leaves the house, and remote control still works from anywhere.
 
 ## The two endpoints that matter
 
