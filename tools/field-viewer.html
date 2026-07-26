@@ -1,0 +1,703 @@
+<title>NLE Thermostat — API Field Inspector</title>
+
+<style>
+  :root {
+    --bg:        #E9EDF0;
+    --surface:   #FFFFFF;
+    --surface-2: #F3F6F8;
+    --ink:       #16212B;
+    --muted:     #5C6E7C;
+    --rule:      #CBD6DD;
+    --rule-soft: #DEE6EB;
+    --accent:    #B0741F;
+    --accent-ink:#8A5A16;
+    --ok:        #217954;
+    --no:        #B23A31;
+    --warn:      #9A6B12;
+    --cool:      #1F6E96;
+
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Code", "Roboto Mono", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    --step:  clamp(0.5rem, 0.4rem + 0.5vw, 0.75rem);
+    --maxw:  74rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #0D1318;
+      --surface:   #151E26;
+      --surface-2: #1B262F;
+      --ink:       #DAE4EB;
+      --muted:     #8698A6;
+      --rule:      #26333D;
+      --rule-soft: #1E2A33;
+      --accent:    #E0A244;
+      --accent-ink:#EFBE72;
+      --ok:        #4FB287;
+      --no:        #E0685C;
+      --warn:      #D8A03F;
+      --cool:      #4EA6D0;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg:        #0D1318;
+    --surface:   #151E26;
+    --surface-2: #1B262F;
+    --ink:       #DAE4EB;
+    --muted:     #8698A6;
+    --rule:      #26333D;
+    --rule-soft: #1E2A33;
+    --accent:    #E0A244;
+    --accent-ink:#EFBE72;
+    --ok:        #4FB287;
+    --no:        #E0685C;
+    --warn:      #D8A03F;
+    --cool:      #4EA6D0;
+  }
+  :root[data-theme="light"] {
+    --bg:        #E9EDF0;
+    --surface:   #FFFFFF;
+    --surface-2: #F3F6F8;
+    --ink:       #16212B;
+    --muted:     #5C6E7C;
+    --rule:      #CBD6DD;
+    --rule-soft: #DEE6EB;
+    --accent:    #B0741F;
+    --accent-ink:#8A5A16;
+    --ok:        #217954;
+    --no:        #B23A31;
+    --warn:      #9A6B12;
+    --cool:      #1F6E96;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2rem) 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+
+  /* ---- masthead ---- */
+  .masthead { display: flex; flex-direction: column; gap: 0.6rem; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .eyebrow::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.15rem + 1.7vw, 2.15rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 620;
+    text-wrap: balance;
+  }
+
+  .lede {
+    margin: 0;
+    max-width: 62ch;
+    color: var(--muted);
+  }
+
+  .privacy {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--muted);
+    border-left: 2px solid var(--accent);
+    padding: 0.35rem 0 0.35rem 0.7rem;
+    max-width: 62ch;
+  }
+
+  /* ---- panels ---- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--rule-soft);
+    background: var(--surface-2);
+  }
+
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .panel-body { padding: 1rem; }
+
+  /* ---- input ---- */
+  textarea {
+    width: 100%;
+    min-height: 8.5rem;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    padding: 0.7rem 0.8rem;
+  }
+  textarea:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.75rem;
+  }
+
+  button {
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    font-weight: 560;
+    padding: 0.45rem 0.95rem;
+    border-radius: 2px;
+    border: 1px solid var(--rule);
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #14100A;
+  }
+  button.primary:hover { filter: brightness(1.07); }
+
+  .hint {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
+
+  .err {
+    margin-top: 0.7rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--no);
+    border-left: 2px solid var(--no);
+    padding-left: 0.7rem;
+  }
+  .err:empty { display: none; }
+
+  /* ---- verdict ---- */
+  .verdicts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 1px;
+    background: var(--rule-soft);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .verdict {
+    background: var(--surface);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    border-top: 3px solid var(--rule);
+  }
+  .verdict[data-state="ok"]   { border-top-color: var(--ok); }
+  .verdict[data-state="no"]   { border-top-color: var(--no); }
+  .verdict[data-state="warn"] { border-top-color: var(--warn); }
+
+  .verdict-q {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .verdict-a {
+    font-size: 1.35rem;
+    font-weight: 640;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+  }
+  .verdict[data-state="ok"]   .verdict-a { color: var(--ok); }
+  .verdict[data-state="no"]   .verdict-a { color: var(--no); }
+  .verdict[data-state="warn"] .verdict-a { color: var(--warn); }
+
+  .verdict-why {
+    font-size: 0.83rem;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  /* ---- device strip ---- */
+  .device-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2rem;
+    padding: 0.85rem 1rem;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    border-radius: 3px;
+  }
+  .kv { display: flex; flex-direction: column; }
+  .kv dt {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .kv dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- table ---- */
+  .scroller { overflow-x: auto; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  td {
+    padding: 0.42rem 0.75rem;
+    border-bottom: 1px solid var(--rule-soft);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr.key-field { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  tbody tr.absent td { opacity: 0.62; }
+
+  td.f-name, td.f-val, td.f-src {
+    font-family: var(--mono);
+    white-space: nowrap;
+  }
+  td.f-val { font-variant-numeric: tabular-nums; }
+  td.f-note { color: var(--muted); font-size: 0.79rem; min-width: 16rem; }
+
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.08rem 0.4rem;
+    border-radius: 2px;
+    border: 1px solid currentColor;
+  }
+  .pill.ok { color: var(--ok); }
+  .pill.no { color: var(--no); }
+  .pill.on { color: var(--cool); border-color: var(--cool); }
+
+  .empty {
+    padding: 2.5rem 1rem;
+    text-align: center;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.82rem;
+  }
+
+  footer {
+    color: var(--muted);
+    font-size: 0.8rem;
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+    max-width: 68ch;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    background: var(--surface-2);
+    border: 1px solid var(--rule-soft);
+    border-radius: 2px;
+    padding: 0.05em 0.32em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">NoLongerEvil · hosted API v1 · field inspector</div>
+    <h1>What does your thermostat actually report?</h1>
+    <p class="lede">
+      Paste the JSON from <code>GET /api/v1/thermostat/{deviceId}/status</code> to see every
+      field it returns, flattened out of the nested Nest object model — and whether the three
+      fields that decide cloud-versus-self-hosted are among them.
+    </p>
+    <p class="privacy">
+      Runs entirely in this page. Nothing is uploaded — it cannot be, since published pages are
+      blocked from making network requests. Paste the status response only; your API key is not
+      part of it and should not be pasted here.
+    </p>
+  </header>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">Status response</h2>
+      <span class="hint">python3 nle_probe.py --json</span>
+    </div>
+    <div class="panel-body">
+      <textarea id="input" spellcheck="false"
+        placeholder='{ "device": { ... }, "state": { "shared.02AA...": { "value": { ... } } } }'></textarea>
+      <div class="controls">
+        <button class="primary" id="run">Inspect fields</button>
+        <button id="demo">Load example</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div class="err" id="err"></div>
+    </div>
+  </section>
+
+  <div id="out"></div>
+
+  <footer>
+    Field notes come from the documented self-hosted schema. A field marked absent here may still
+    exist on a device with different equipment wired — but if it is missing from your own response,
+    a dashboard built on this API cannot chart it.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Fields a logging dashboard would use, and what for.
+  var INTEREST = {
+    humidity:                   "Latent load. Half the story for an AC system in a humid climate.",
+    current_temperature:        "Ambient temperature — the primary series.",
+    target_temperature:         "Setpoint — draw as a step line beneath ambient.",
+    target_temperature_low:     "Setpoint low (range mode).",
+    target_temperature_high:    "Setpoint high (range mode).",
+    target_temperature_type:    "Which mode the setpoint applies to.",
+    hvac_ac_state:              "Compressor on/off — the runtime series everything derives from.",
+    hvac_heater_state:          "Heater on/off. Irrelevant on a cooling-only system.",
+    hvac_fan_state:             "Fan on/off — blower draw, and fan-only circulation.",
+    fan_mode:                   "Fan mode (auto / on).",
+    can_cool:                   "Cooling wired — authoritative capability check.",
+    can_heat:                   "Heating wired.",
+    away:                       "Away / eco — shade as a context band on charts.",
+    leaf:                       "Efficiency indicator.",
+    temperature_scale:          "Display preference only. Values stay in Celsius.",
+    time_to_target:             "Device's own recovery estimate — chart predicted vs actual.",
+    compressor_lockout_enabled: "Short-cycle protection.",
+    eco_mode_enabled:           "Eco state.",
+    auto_away:                  "Auto-away state."
+  };
+
+  // Per-stage fields the self-hosted API exposes; absence here is the point.
+  var STAGES = ["cool_x2","cool_x3","heat_x2","heat_x3","aux_heat",
+                "emer_heat","fan_cooling","dehumidifier","auto_dehum","humidifier"];
+
+  var EXAMPLE = {
+    device: { id: "dev_abc123xyz", serial: "02AA01AB01234567", name: "Living Room" },
+    state: {
+      "shared.02AA01AB01234567": {
+        object_revision: 152,
+        object_timestamp: Date.now() - 4 * 60 * 1000,
+        value: {
+          target_temperature: 23.9, target_temperature_type: "cool",
+          current_temperature: 24.4, hvac_heater_state: false,
+          hvac_ac_state: true, fan_mode: "auto", auto_away: 0,
+          leaf: false, can_cool: true, can_heat: false,
+          postal_code: "33601", country_code: "US"
+        }
+      },
+      "device.02AA01AB01234567": {
+        object_revision: 89,
+        object_timestamp: Date.now() - 9 * 60 * 1000,
+        value: {
+          temperature_scale: "F", fan_timer_timeout: 0,
+          compressor_lockout_enabled: true, eco_mode_enabled: false,
+          temperature_lock_enabled: false
+        }
+      },
+      "structure.95d0a01f-1c25-447f-ba61-edb275e9ae25": {
+        object_revision: -15172,
+        object_timestamp: Date.now() - 15 * 60 * 1000,
+        value: { name: "Home", away: false, time_zone: "America/New_York" }
+      }
+    }
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $("input"), out = $("out"), err = $("err");
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+
+  function fmt(v) {
+    if (typeof v === "string") return '"' + v + '"';
+    return JSON.stringify(v);
+  }
+
+  // Collapse { "shared.SERIAL": { value: {...} } } into { field: {value, source} }.
+  function flatten(state) {
+    var out = {};
+    Object.keys(state || {}).forEach(function (objName) {
+      var obj = state[objName];
+      if (!obj || typeof obj !== "object") return;
+      var vals = obj.value || {};
+      Object.keys(vals).forEach(function (f) {
+        if (!(f in out)) out[f] = { value: vals[f], source: objName.split(".")[0] };
+      });
+    });
+    return out;
+  }
+
+  function timestamps(state) {
+    return Object.keys(state || {})
+      .map(function (k) { return state[k] && state[k].object_timestamp; })
+      .filter(function (t) { return typeof t === "number" && isFinite(t); });
+  }
+
+  function verdict(q, state, answer, why) {
+    return '<div class="verdict" data-state="' + state + '">' +
+             '<div class="verdict-q">' + esc(q) + '</div>' +
+             '<div class="verdict-a">' + esc(answer) + '</div>' +
+             '<p class="verdict-why">' + esc(why) + '</p>' +
+           "</div>";
+  }
+
+  function render(payload) {
+    var dev = payload.device || {};
+    var state = payload.state || {};
+    var fields = flatten(state);
+    var names = Object.keys(fields);
+
+    if (!names.length) {
+      throw new Error("No fields found. Expected a 'state' object containing entries with a 'value' key.");
+    }
+
+    var html = "";
+
+    // --- device strip
+    var stamps = timestamps(state);
+    var newest = stamps.length ? Math.max.apply(null, stamps) : null;
+    html += '<div class="device-strip">' +
+      kv("Device", dev.name || "(unnamed)") +
+      kv("Serial", dev.serial || "—") +
+      kv("ID", dev.id || "—") +
+      kv("Fields", names.length) +
+      kv("State objects", Object.keys(state).length) +
+      kv("Newest change", newest ? minutesAgo(newest) : "—") +
+      "</div>";
+
+    // --- verdicts
+    var humid = names.filter(function (n) { return /humid/i.test(n); });
+    var stages = STAGES.filter(function (s) { return s in fields; });
+    var hvacFlags = names.filter(function (n) { return /^hvac_/.test(n); });
+
+    html += '<div class="verdicts">';
+
+    html += humid.length
+      ? verdict("Humidity reported?", "ok", "Yes",
+          "Found: " + humid.join(", ") + ". You can chart temperature against humidity, which is "
+          + "the most useful view for an AC system in a humid climate.")
+      : verdict("Humidity reported?", "no", "No",
+          "Not in this response. A cloud-based dashboard cannot show latent load or answer why the "
+          + "house feels clammy at setpoint. This is the strongest single argument for self-hosting.");
+
+    html += stages.length
+      ? verdict("Per-stage detail?", "ok", stages.length + " stage fields",
+          "Found: " + stages.join(", ") + ". Stage-level draw can be modelled separately.")
+      : verdict("Per-stage detail?", "no", hvacFlags.length + " on/off flags only",
+          (hvacFlags.join(", ") || "none") + ". Second-stage and fan-only runtime cannot be "
+          + "separated, so the energy estimate collapses to a single compressor rate.");
+
+    html += newest
+      ? verdict("Change timestamp?", "ok", "Yes",
+          "object_timestamp is present. Use it as the sample time instead of your poll time — it "
+          + "recovers some of the precision lost to polling.")
+      : verdict("Change timestamp?", "warn", "Not found",
+          "Without object_timestamp you can only record when you polled, so every runtime edge "
+          + "blurs to the poll interval.");
+
+    html += "</div>";
+
+    // --- field table
+    var known = Object.keys(INTEREST);
+    var present = names.slice().sort(function (a, b) {
+      var ai = known.indexOf(a), bi = known.indexOf(b);
+      if (ai !== -1 && bi === -1) return -1;
+      if (bi !== -1 && ai === -1) return 1;
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      return a.localeCompare(b);
+    });
+    var absent = known.filter(function (k) { return !(k in fields); });
+
+    html += '<section class="panel"><div class="panel-head">' +
+              '<h2 class="panel-title">Fields returned</h2>' +
+              '<span class="hint">' + present.length + " present · " + absent.length + " expected but absent</span>" +
+            '</div><div class="scroller"><table><thead><tr>' +
+              "<th>Field</th><th>Value</th><th>From</th><th>What a dashboard does with it</th>" +
+            "</tr></thead><tbody>";
+
+    present.forEach(function (n) {
+      var f = fields[n];
+      var note = INTEREST[n] || "";
+      var isKey = n in INTEREST;
+      var val = fmt(f.value);
+      if (f.value === true && /^hvac_/.test(n)) {
+        val = '<span class="pill on">running</span>';
+      } else {
+        val = esc(val);
+      }
+      html += '<tr class="' + (isKey ? "key-field" : "") + '">' +
+                '<td class="f-name">' + esc(n) + "</td>" +
+                '<td class="f-val">' + val + "</td>" +
+                '<td class="f-src">' + esc(f.source) + "</td>" +
+                '<td class="f-note">' + esc(note) + "</td>" +
+              "</tr>";
+    });
+
+    absent.forEach(function (n) {
+      html += '<tr class="absent">' +
+                '<td class="f-name">' + esc(n) + "</td>" +
+                '<td class="f-val"><span class="pill no">absent</span></td>' +
+                '<td class="f-src">—</td>' +
+                '<td class="f-note">' + esc(INTEREST[n]) + "</td>" +
+              "</tr>";
+    });
+
+    html += "</tbody></table></div></section>";
+
+    out.innerHTML = html;
+  }
+
+  function kv(label, value) {
+    return '<div class="kv"><dt>' + esc(label) + "</dt><dd>" + esc(value) + "</dd></div>";
+  }
+
+  function minutesAgo(ms) {
+    var mins = (Date.now() - ms) / 60000;
+    if (mins < 0) return "just now";
+    if (mins < 60) return mins.toFixed(1) + " min ago";
+    return (mins / 60).toFixed(1) + " hr ago";
+  }
+
+  function run() {
+    err.textContent = "";
+    var raw = input.value.trim();
+    if (!raw) {
+      err.textContent = "Paste a status response first, or load the example.";
+      out.innerHTML = "";
+      return;
+    }
+    var data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {
+      err.textContent = "That is not valid JSON: " + e.message;
+      out.innerHTML = "";
+      return;
+    }
+    // The probe emits an array when there are several thermostats.
+    var payloads = Array.isArray(data) ? data : [data];
+    try {
+      out.innerHTML = "";
+      payloads.forEach(function (p) {
+        var holder = document.createElement("div");
+        holder.style.display = "flex";
+        holder.style.flexDirection = "column";
+        holder.style.gap = "1.75rem";
+        holder.style.marginBottom = "1.75rem";
+        var saved = out;
+        out = holder;
+        render(p);
+        out = saved;
+        out.appendChild(holder);
+      });
+    } catch (e) {
+      err.textContent = e.message;
+      out.innerHTML = "";
+    }
+  }
+
+  $("run").addEventListener("click", run);
+  $("demo").addEventListener("click", function () {
+    input.value = JSON.stringify(EXAMPLE, null, 2);
+    run();
+  });
+  $("clear").addEventListener("click", function () {
+    input.value = "";
+    out.innerHTML = "";
+    err.textContent = "";
+  });
+
+  out.innerHTML = '<div class="panel"><div class="empty">' +
+    "Paste a response above, or load the example to see how it reads." +
+    "</div></div>";
+})();
+</script>
